@@ -1,0 +1,53 @@
+loaded: 121154 Binance trades, 86463 Coinbase trades, 5619333 Polymarket events, span 63 min
+
+== 1. Feed delay as seen from this container (Google Cloud, Iowa; via a proxy) ==
+   one-way = local receive time - exchange timestamp (includes ~+25ms clock-offset uncertainty)
+   Binance (public mirror)  p50      76 ms   p95      91 ms
+   Coinbase                 p50      32 ms   p95     126 ms
+   Polymarket book updates  p50     381 ms   p95   15509 ms   (>1s late: 35% of updates)
+   Polymarket trade prints  p50     428 ms   p95   18988 ms
+   websocket round trip binance   p50    212 ms
+   websocket round trip coinbase  p50     43 ms
+   websocket round trip poly      p50    106 ms
+
+   BTC realised volatility: 8.07 $/sqrt(s)  (~140 $ per 5 min)
+   complete markets with official result: 12; Binance-TWAP proxy agrees with official outcome in 12/12
+   outcomes: D D D U U U U D D D U D
+
+== 2. How fast does Polymarket reprice after a BTC move? (Binance exchange time vs Polymarket server time) ==
+   correlation of BTC-implied fair-value change with later Polymarket mid change, by lag:
+   0ms:+0.08  100ms:+0.17  200ms:+0.24  300ms:+0.32  500ms:+0.02  800ms:+0.02  1000ms:+0.01  1500ms:+0.01  2000ms:+0.01  3000ms:+0.00
+   peak at 300 ms after the move
+   268 sharp moves (fair value shifts >=3c in 0.5s): Polymarket mid covered half the move in p50 600 ms, p90 800 ms; never within 6s: 35
+
+== 3. Is UP + DOWN ever buyable for under $1? ==
+   best ask UP + best ask DOWN: p50 1.01, min 1.00; under $1.00 in 0/14160 snapshots (0.0%)
+   best bid UP + best bid DOWN: p50 0.99, max 1.01  -> resting bids on both sides already sum to ~$0.99
+
+== 4. Paper-trading the ladder (5 shares per price level, maker orders, no fees) ==
+   fill rule 'front of queue' = optimistic: any taker sell at or below our bid fills us
+   fill rule 'trade-through'  = conservative: only fills if price trades below our bid
+   -- fill rule: front of queue --
+   naive ladder (every level below ask)       fills  3194  capital $    7636  PnL $   -6.86  ( -0.1%)  green mkts 7/12  avg UP+DOWN cost 1.07
+   fair-value ladder, 2ms stale               fills  1065  capital $    1368  PnL $  +61.65  ( +4.5%)  green mkts 3/12  avg UP+DOWN cost 0.81
+   fair-value ladder, 150ms stale (this box)  fills  1032  capital $    1331  PnL $  +93.24  ( +7.0%)  green mkts 3/12  avg UP+DOWN cost 0.81
+   fair-value ladder, 500ms stale             fills   936  capital $    1149  PnL $  +41.17  ( +3.6%)  green mkts 3/12  avg UP+DOWN cost 0.80
+   fair-value ladder, 2s stale                fills   886  capital $    1050  PnL $  +18.04  ( +1.7%)  green mkts 3/12  avg UP+DOWN cost 0.82
+   -- fill rule: trade-through --
+   naive ladder (every level below ask)       fills   202  capital $     582  PnL $ -116.65  (-20.1%)  green mkts 5/12  avg UP+DOWN cost 1.11
+   fair-value ladder, 2ms stale               fills    56  capital $     107  PnL $  -17.25  (-16.1%)  green mkts 2/12  avg UP+DOWN cost 0.81
+   fair-value ladder, 150ms stale (this box)  fills   205  capital $     334  PnL $  -13.80  ( -4.1%)  green mkts 3/12  avg UP+DOWN cost 0.74
+   fair-value ladder, 500ms stale             fills   422  capital $     676  PnL $  -11.20  ( -1.7%)  green mkts 2/12  avg UP+DOWN cost 0.79
+   fair-value ladder, 2s stale                fills   670  capital $    1045  PnL $  -40.10  ( -3.8%)  green mkts 2/12  avg UP+DOWN cost 0.83
+   per-market PnL, fair-value ladder @150ms, front-of-queue: D:+4 D:-3 D:+200 U:-47 U:-17 U:+249 U:-10 D:-28 D:-22 D:-109 U:-27 D:-97
+
+== 5. Ladder with a realistic order queue (join the back of the line at each price; fill only after orders ahead trade) ==
+   naive ladder (every level below ask)       fills  1634  capital $   3758  PnL $-1112.81 (-29.6%)  green 4/12  per-mkt mean $-92.7 sd $213.7 (t=-1.50)
+   fair-value ladder, 2ms stale               fills   533  capital $    683  PnL $ -184.09 (-27.0%)  green 2/12  per-mkt mean $-15.3 sd $60.6 (t=-0.88)
+   fair-value ladder, 150ms stale (this box)  fills   856  capital $   1200  PnL $ -214.49 (-17.9%)  green 2/12  per-mkt mean $-17.9 sd $114.4 (t=-0.54)
+   fair-value ladder, 2s stale                fills  4257  capital $   7306  PnL $-2146.25 (-29.4%)  green 1/12  per-mkt mean $-178.9 sd $183.4 (t=-3.38)
+   naive ladder (every level  per market: D+12 D-5 D-32 U-254 U-50 U+36 U+11 D-6 D+18 D-63 U-21 D-760
+   fair-value ladder, 2ms sta per market: D-2 D-6 D+40 U-63 U-4 U+114 U-4 D-2 D-15 D-74 U-19 D-149
+   fair-value ladder, 150ms s per market: D-6 D-16 D+68 U-105 U-8 U+270 U-3 D-14 D-22 D-113 U-26 D-240
+   fair-value ladder, 2s stal per market: D-48 D-142 D+120 U-372 U-545 U-87 U-103 D-58 D-128 D-260 U-71 D-453
+exit 0
